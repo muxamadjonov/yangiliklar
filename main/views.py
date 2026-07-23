@@ -5,56 +5,40 @@ from .models import Article, Category, Tag, Comment, Contex, NewsLetter, Contact
 
 
 def article_list_view(request):
-    """
-    Bosh sahifa (index.html) uchun view:
-    - Barcha chop etilgan maqolalarni chiqarish
-    - Qidiruv (search) va filterlarni qayta ishlash
-    - Yon panel uchun Kategoriyalar va Teglarni uzatish
-    """
-    # Chop etilgan barcha maqolalarni saralab olish (eng yangilari birinchi)
     articles = Article.objects.filter(published=True).order_by('-created_at')
     categories = Category.objects.all()
     tags = Tag.objects.all()
 
-    # 1. Qidiruv funksiyasi (?q=soz)
     search_query = request.GET.get('q')
     if search_query:
         articles = articles.filter(
             Q(title__icontains=search_query) | Q(intro__icontains=search_query)
         )
 
-    # 2. Kategoriya bo'yicha filter (?category=id)
     category_id = request.GET.get('category')
     if category_id:
         articles = articles.filter(categories__id=category_id)
 
-    # 3. Teg bo'yicha filter (?tag=id)
     tag_id = request.GET.get('tag')
     if tag_id:
         articles = articles.filter(tags__id=tag_id)
 
     context = {
-        'articles': articles,  # Templateda: articles.first, slice:"1:5" kabi ishlatiladi
-        'categories': categories,  # Kategoriyalar ro'yxati
-        'tags': tags,  # Teglar ro'yxati
+        'articles': articles,
+        'categories': categories,
+        'tags': tags,
     }
     return render(request, 'index.html', context)
 
 
 def article_detail_view(request, pk):
-    """
-    Bitta maqolaning batafsil sahifasi (detail-page.html)
-    """
     article = get_object_or_404(Article, pk=pk, published=True)
 
-    # Ko'rishlar sonini oshirish
     article.views += 1
     article.save(update_fields=['views'])
 
-    # Maqolaga tegishli context ob'ektlari (qo'shimcha rasmlar va matnlar)
-    article_contexts = Contex.objects.filter(article_id=article)
+    contexts = Contex.objects.filter(article_id=article)
 
-    # Izoh qoldirish bo'limi (POST)
     if request.method == 'POST':
         full_name = request.POST.get('full_name')
         email = request.POST.get('email')
@@ -67,23 +51,21 @@ def article_detail_view(request, pk):
                 message=message,
                 published=True
             )
-            # Modellaringiz tuzilmasiga ko'ra comment Article'ga biriktirilmoqda
             article.comments = comment
-            article.save()
+            article.save(update_fields=['comments'])
             messages.success(request, "Izohingiz qabul qilindi!")
             return redirect('article_detail', pk=article.pk)
 
     context = {
         'article': article,
-        'article_contexts': article_contexts,
+        'contexts': contexts,
+        'categories': Category.objects.all(),
+        'tags': Tag.objects.all(),
     }
     return render(request, 'detail-page.html', context)
 
 
 def newsletter_subscribe_view(request):
-    """
-    Templatedagi Newsletter (Obuna bo'lish) formasini qabul qiluvchi view
-    """
     if request.method == 'POST':
         email = request.POST.get('email')
         if email:
@@ -93,14 +75,10 @@ def newsletter_subscribe_view(request):
             else:
                 messages.info(request, "Siz allaqachon obuna bo'lgansiz.")
 
-    # So'rov kelgan sahifaga qaytaradi (Referer)
     return redirect(request.META.get('HTTP_REFERER', 'article_list'))
 
 
 def contact_view(request):
-    """
-    Aloqa (Contact) sahifasi
-    """
     if request.method == 'POST':
         full_name = request.POST.get('full_name')
         email = request.POST.get('email')
